@@ -1,0 +1,39 @@
+name: Avaliação do apartamento (coleta)
+
+# Roda avaliacao/apartamentos.py com os leitores do crawler e grava o resultado
+# em avaliacao/dados/ neste mesmo branch. Não publica nada no servidor.
+
+on:
+  push:
+    branches: [claude/project-thread-9w9k62]
+    paths: ["avaliacao/apartamentos.py", ".github/workflows/avaliacao-apartamento.yml"]
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  coletar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r crawler/requirements.txt
+      - name: Leitor da Gralha (PR 31), se ainda não estiver aqui
+        run: |
+          grep -q '"gralha"' crawler/fontes.py || \
+            (git show origin/claude/project-thread-84l7yr:crawler/fontes.py > crawler/fontes.py && echo "usando fontes.py do PR 31") || true
+      - run: python avaliacao/apartamentos.py avaliacao/dados/apartamentos.json
+      - name: Guardar o resultado no branch
+        run: |
+          git checkout -- crawler/fontes.py
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add avaliacao/dados/apartamentos.json
+          git commit -m "Avaliação: anúncios de apartamentos coletados" || exit 0
+          git pull --rebase origin ${{ github.ref_name }} && git push origin HEAD:${{ github.ref_name }}
